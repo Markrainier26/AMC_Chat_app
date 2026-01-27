@@ -6,53 +6,13 @@ import '/services/gemini_service.dart';
 import '../utils/colors.dart'; // Make sure this import is here
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key});
-
   @override
-  State<ChatScreen> createState() => _ChatScreenState();
+  _ChatScreenState createState() => _ChatScreenState();
 }
-
 class _ChatScreenState extends State<ChatScreen> {
   final List<ChatMessage> messages = [];
   final ScrollController scrollController = ScrollController();
-
-  void addMessage(String text, bool isUser) {
-    setState(() {
-      // Insert new messages at the top of the list
-      messages.insert(0, ChatMessage(
-        text: text,
-        isUserMessage: isUser,
-        timestamp: DateTime.now(),
-      ));
-    });
-  }
-
-  Future<void> handleSend(String text) async {
-    // Add the user's message immediately
-    addMessage(text, true);
-
-    // Show a "thinking" message for the AI
-    addMessage('🤖 Thinking...', false);
-
-    try {
-      // Get the real response from the AI
-      final aiResponse = await GeminiService.sendMessage(text);
-
-      // Remove the "Thinking..." message
-      setState(() {
-        messages.removeAt(0);
-      });
-
-      // Add the AI's real response
-      addMessage(aiResponse, false);
-    } catch (e) {
-      // If there's an error, remove "Thinking..." and show an error message
-      setState(() {
-        messages.removeAt(0);
-      });
-      addMessage('❌ Error: Could not get response.', false);
-    }
-  }
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -60,55 +20,96 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
+  void addMessage(String text, String role) {
+    setState(() {
+      messages.add(ChatMessage(
+        text: text,
+        role: role, // "user" or "model"
+        timestamp: DateTime.now(),
+      ));
+    });
+    scrollToBottom();
+  }
+
+  void scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      scrollController.animateTo(
+        scrollController.position.maxScrollExtent,
+        duration: Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+// 🔥 MULTI-TURN HANDLER
+  Future<void> handleSend(String text) async {
+// Add user message
+    addMessage(text, "user");
+    setState(() => _isLoading = true);
+    try {
+// 🔥 SEND ENTIRE HISTORY TO GEMINI
+      final aiResponse = await GeminiService.sendMultiTurnMessage(
+        messages, // ← Entire conversation!
+        text, // ← Current message
+      );
+// Add AI response
+      addMessage(aiResponse, "model"); // ← role: "model"
+    } catch (e) {
+      addMessage('❌ Error: $e', "model");
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Use the light grey background color from your color file
-      backgroundColor: AppColors.backgroundColor,
-
-      // --- STYLED APP BAR ---
       appBar: AppBar(
-        title: const Text(
-          'Gemini Chat',
-          style: TextStyle(
-            // Use the white icon color for the title on the purple AppBar
-            color: AppColors.iconColor,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        // Use the vibrant purple for the app bar
-        backgroundColor: AppColors.appBarColor,
-        // Make sure the back arrow (if present) is also white
-        iconTheme: const IconThemeData(color: AppColors.iconColor),
-        elevation: 2.0, // A slight shadow can look good with this theme
-        shadowColor: Colors.black.withOpacity(0.2),
+        title: Text('🤖 AI Chat - Multi-Turn Week 4'),
+        backgroundColor: Colors.teal[600],
       ),
-
       body: Column(
         children: [
+// Messages
           Expanded(
             child: messages.isEmpty
-                ? const Center(
-              child: Text(
-                'Send a message to start the conversation!',
-                // Use the grey text color for the placeholder
-                style: TextStyle(color: AppColors.secondaryTextColor),
+                ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.chat, size: 100, color: Colors.grey),
+                  SizedBox(height: 16),
+                  Text('Start chatting!'),
+                  Text(
+                    'Multi-turn means Gemini remembers context 🧠',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ],
               ),
             )
                 : ListView.builder(
               controller: scrollController,
-              padding: const EdgeInsets.symmetric(vertical: 8.0),
-              // Reversing the list is the standard for chat UIs
               reverse: true,
               itemCount: messages.length,
               itemBuilder: (context, index) {
-                return MessageBubble(
-                  message: messages[index],
-                );
+                final msg = messages[messages.length - 1 - index];
+                return MessageBubble(message: msg);
               },
             ),
           ),
-          // Your InputBar will also need to be styled separately
+// Loading
+          if (_isLoading)
+            Padding(
+              padding: EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(width: 12),
+                  Text('🤖 Thinking with context...'),
+                ],
+              ),
+            ),
+// Input
           InputBar(onSendMessage: handleSend),
         ],
       ),
