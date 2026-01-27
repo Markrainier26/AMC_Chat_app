@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import '../models/chat_message.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/input_bar.dart';
-import '/services/gemini_service.dart';
-import '../utils/colors.dart'; // Make sure this import is here
+import '../services/gemini_service.dart';  // ← NEW
 
 class ChatScreen extends StatefulWidget {
+  const ChatScreen({super.key});
+
   @override
-  _ChatScreenState createState() => _ChatScreenState();
+  State<ChatScreen> createState() => _ChatScreenState();
 }
+
 class _ChatScreenState extends State<ChatScreen> {
   final List<ChatMessage> messages = [];
   final ScrollController scrollController = ScrollController();
@@ -24,7 +26,7 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() {
       messages.add(ChatMessage(
         text: text,
-        role: role, // "user" or "model"
+        role: role,  // "user" or "model"
         timestamp: DateTime.now(),
       ));
     });
@@ -33,27 +35,31 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      scrollController.animateTo(
-        scrollController.position.maxScrollExtent,
-        duration: Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
+      if (scrollController.hasClients) {
+        scrollController.animateTo(
+          scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
     });
   }
 
-// 🔥 MULTI-TURN HANDLER
+  // 🔥 MULTI-TURN HANDLER
   Future<void> handleSend(String text) async {
-// Add user message
+    // Add user message
     addMessage(text, "user");
+
     setState(() => _isLoading = true);
+
     try {
-// 🔥 SEND ENTIRE HISTORY TO GEMINI
+      // 🔥 SEND ENTIRE HISTORY TO GEMINI
       final aiResponse = await GeminiService.sendMultiTurnMessage(
-        messages, // ← Entire conversation!
-        text, // ← Current message
+        messages,  // ← Entire conversation!
       );
-// Add AI response
-      addMessage(aiResponse, "model"); // ← role: "model"
+
+      // Add AI response
+      addMessage(aiResponse, "model");  // ← role: "model"
     } catch (e) {
       addMessage('❌ Error: $e', "model");
     } finally {
@@ -65,15 +71,15 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('🤖 AI Chat - Multi-Turn Week 4'),
+        title: const Text('🤖 AI Chat - Multi-Turn Week 4'),
         backgroundColor: Colors.teal[600],
       ),
       body: Column(
         children: [
-// Messages
+          // Messages
           Expanded(
             child: messages.isEmpty
-                ? Center(
+                ? const Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -89,17 +95,17 @@ class _ChatScreenState extends State<ChatScreen> {
             )
                 : ListView.builder(
               controller: scrollController,
-              reverse: true,
               itemCount: messages.length,
               itemBuilder: (context, index) {
-                final msg = messages[messages.length - 1 - index];
+                final msg = messages[index];
                 return MessageBubble(message: msg);
               },
             ),
           ),
-// Loading
+
+          // Loading
           if (_isLoading)
-            Padding(
+            const Padding(
               padding: EdgeInsets.all(16),
               child: Row(
                 children: [
@@ -109,7 +115,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
               ),
             ),
-// Input
+
+          // Input
           InputBar(onSendMessage: handleSend),
         ],
       ),
